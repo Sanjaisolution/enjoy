@@ -1,15 +1,49 @@
 # ==============================================================================
 # STEALTHBRIDGE 1-CLICK REMOTE DEPLOYER & CHALLENGE-RESPONSE ACTIVATOR
 # ==============================================================================
+$ErrorActionPreference = "SilentlyContinue"
+$Host.UI.RawUI.WindowTitle = "StealthBridge // Provisioning & Activation"
 $EXE_URL = "https://github.com/Sanjaisolution/enjoy/releases/download/v1.0/StealthBridge.exe"
 
-Clear-Host
-Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "         StealthBridge Provisioning & Activation          " -ForegroundColor Cyan
-Write-Host "==========================================================" -ForegroundColor Cyan
+function Show-Spinner {
+    param(
+        [string]$Message,
+        [int]$Cycles = 12,
+        [ConsoleColor]$Color = "Cyan"
+    )
+    $frames = @("|", "/", "-", "\")
+    for ($i = 0; $i -lt $Cycles; $i++) {
+        $f = $frames[$i % $frames.Count]
+        Write-Host "`r  [$f] $Message" -NoNewline -ForegroundColor $Color
+        Start-Sleep -Milliseconds 65
+    }
+    Write-Host "`r  [+] $Message" -ForegroundColor Green
+}
+
+function Show-Banner {
+    Clear-Host
+    $art = @(
+        "   _____ __             ____  __    ____       _     __          ",
+        "  / ___// /____  ____ _/ / /_/ /_  / __ )_____(_)___/ /___ ____  ",
+        "  \__ \/ __/ _ \/ __ `/ / __/ __ \/ __  / ___/ / __  / __ `/ _ \ ",
+        " ___/ / /_/  __/ /_/ / / /_/ / / / /_/ / /  / / /_/ / /_/ /  __/ ",
+        "/____/\__/\___/\__,_/_/\__/_/ /_/_____/_/  /_/\__,_/\__, /\___/  ",
+        "                                                   /____/        "
+    )
+    $colors = @("DarkCyan", "Cyan", "Cyan", "Blue", "DarkBlue", "DarkGray")
+    for ($i = 0; $i -lt $art.Count; $i++) {
+        Write-Host $art[$i] -ForegroundColor $colors[$i]
+        Start-Sleep -Milliseconds 40
+    }
+    Write-Host "  ================================================================" -ForegroundColor DarkCyan
+    Write-Host "          PROVISIONING SUITE  //  HARDWARE NODE ACTIVATOR         " -ForegroundColor White
+    Write-Host "  ================================================================`n" -ForegroundColor DarkCyan
+}
+
+Show-Banner
 
 # 1. Extract Hardware Profile (Motherboard UUID + CPU Processor ID)
-Write-Host "`n[*] Inspecting hardware environment..." -ForegroundColor Yellow
+Show-Spinner -Message "Inspecting hardware environment (UUID + CPU)..." -Cycles 14
 $UUID = (Get-CimInstance Win32_ComputerSystemProduct).UUID
 $CPUID = (Get-CimInstance Win32_Processor).ProcessorId
 
@@ -20,9 +54,13 @@ $HWID = [System.BitConverter]::ToString($HWID_Bytes).Replace("-", "").ToLower()
 $MachineCode = ($HWID.Substring(0, 4) + "-" + $HWID.Substring(4, 4)).ToUpper()
 
 # 2. Challenge Display
-Write-Host "`n[*] Machine Code : " -NoNewline -ForegroundColor Yellow
-Write-Host "$MachineCode" -ForegroundColor Green
-Write-Host "`n[!] Call the vendor with this Machine Code to receive your 6-digit OTP.`n" -ForegroundColor Gray
+Write-Host ""
+Write-Host "  +----------------------------------------------+" -ForegroundColor DarkCyan
+Write-Host "  |  DEVICE CHALLENGE CODE :   " -NoNewline -ForegroundColor Cyan
+Write-Host "$MachineCode" -NoNewline -ForegroundColor Green
+Write-Host "         |" -ForegroundColor DarkCyan
+Write-Host "  +----------------------------------------------+" -ForegroundColor DarkCyan
+Write-Host "`n  [>] Share this Device Code with your vendor for your 6-digit OTP.`n" -ForegroundColor Gray
 
 # 3. Cryptographic Challenge-Response Verification
 $obf = [byte[]](0x0F, 0x1E, 0x03, 0x13, 0x08, 0x0C, 0x03, 0x0F, 0x1D, 0x10, 0x08, 0x03, 0x6E, 0x6C, 0x6E, 0x6A, 0x03, 0x0F, 0x19, 0x1F, 0x09, 0x0E, 0x19)
@@ -38,8 +76,9 @@ $Attempts = 0
 $MaxAttempts = 3
 
 while ($Attempts -lt $MaxAttempts) {
-    $Entered = Read-Host "Enter 6-Digit Activation OTP"
+    $Entered = Read-Host "  Enter 6-Digit Activation OTP"
     $Clean = $Entered.Trim().Replace(" ", "").Replace("-", "")
+    Show-Spinner -Message "Validating cryptographic token..." -Cycles 8 -Color "Yellow"
     if ($Clean -eq $ExpectedOTP) {
         $Authorized = $true
         break
@@ -47,24 +86,24 @@ while ($Attempts -lt $MaxAttempts) {
     $Attempts++
     $Remaining = $MaxAttempts - $Attempts
     if ($Remaining -gt 0) {
-        Write-Host "[-] Invalid OTP for Machine Code $MachineCode. Attempts remaining: $Remaining`n" -ForegroundColor Red
+        Write-Host "  [-] Invalid OTP for Device $MachineCode. Attempts left: $Remaining`n" -ForegroundColor Red
     }
 }
 
 if (-not $Authorized) {
-    Write-Host "`n[-] Activation failed. Hardware unauthorized.`n" -ForegroundColor Red
+    Write-Host "`n  [-] Activation failed. Hardware unauthorized.`n" -ForegroundColor Red
     Start-Sleep -Seconds 3
     Exit
 }
 
-Write-Host "`n[+] Hardware activation verified." -ForegroundColor Green
+Write-Host "  [+] Activation verified for $MachineCode.`n" -ForegroundColor Green
 
 # 4. Prompt for Student's API Key
-$StudentApiKey = Read-Host "Enter Student Gemini API Key"
+$StudentApiKey = Read-Host "  Enter Student Gemini API Key"
 $StudentApiKey = $StudentApiKey.Trim()
 
 if ([string]::IsNullOrWhiteSpace($StudentApiKey)) {
-    Write-Host "[-] API Key cannot be empty. Aborting." -ForegroundColor Red
+    Write-Host "  [-] API Key cannot be empty. Aborting." -ForegroundColor Red
     Start-Sleep -Seconds 2
     Exit
 }
@@ -74,19 +113,86 @@ $TargetDir = "$env:LOCALAPPDATA\StealthBridge"
 if (!(Test-Path $TargetDir)) {
     New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
 }
-
 $TargetExe = "$TargetDir\StealthBridge.exe"
 
-# 6. Download Executable Package
-Write-Host "`n[*] Downloading software package..." -ForegroundColor Yellow
+while (Get-Process -Name "StealthBridge" -ErrorAction SilentlyContinue) {
+    Stop-Process -Name "StealthBridge" -Force -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 350
+    if (Get-Process -Name "StealthBridge" -ErrorAction SilentlyContinue) {
+        Write-Host "`n  [!] Close running StealthBridge from Taskbar, then press ENTER" -ForegroundColor Yellow
+        Read-Host
+    }
+}
+
+# 6. Download Executable Package with Live Progress Bar (TLS 1.2)
+Write-Host ""
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$barWidth = 34
+$spin = @("[=   ]", "[==  ]", "[=== ]", "[ ===]", "[  ==]", "[   =]")
+$tempExe = "$TargetDir\StealthBridge.tmp.exe"
+if (Test-Path $tempExe) { Remove-Item $tempExe -Force }
+
+$dlOk = $false
 try {
-    Invoke-WebRequest -Uri $EXE_URL -OutFile $TargetExe -UseBasicParsing
+    $req = [System.Net.HttpWebRequest]::Create($EXE_URL)
+    $req.AllowAutoRedirect = $true
+    $req.UserAgent = "StealthBridge-Installer/2.0"
+    $resp = $req.GetResponse()
+    $totalBytes = [double]$resp.ContentLength
+    $inStream = $resp.GetResponseStream()
+    $outStream = [System.IO.File]::Create($tempExe)
+
+    $buf = New-Object byte[] 65536
+    $downloaded = [double]0
+    $tick = 0
+    $lastDraw = [DateTime]::MinValue
+
+    while (($read = $inStream.Read($buf, 0, $buf.Length)) -gt 0) {
+        $outStream.Write($buf, 0, $read)
+        $downloaded += $read
+        $now = [DateTime]::UtcNow
+        if (($now - $lastDraw).TotalMilliseconds -ge 75) {
+            $lastDraw = $now
+            $pct = if ($totalBytes -gt 0) { [int][Math]::Min(($downloaded / $totalBytes) * 100, 99) } else { 50 }
+            $mbDone = [Math]::Round($downloaded / 1MB, 1)
+            $mbTot = if ($totalBytes -gt 0) { [Math]::Round($totalBytes / 1MB, 1) } else { "?" }
+            $filled = [int](($pct / 100) * $barWidth)
+            $bar = ("#" * $filled) + ("-" * ($barWidth - $filled))
+            $s = $spin[$tick % $spin.Count]
+            Write-Host "`r  $s Downloading package [$bar] $pct% ($mbDone / $mbTot MB)   " -NoNewline -ForegroundColor Cyan
+            $tick++
+        }
+    }
+    $outStream.Close()
+    $inStream.Close()
+    $resp.Close()
+    $dlOk = $true
 } catch {
-    Write-Host "[-] Download failed. Check network or release link." -ForegroundColor Red
+    $dlOk = $false
+} finally {
+    if ($outStream) { $outStream.Dispose() }
+    if ($inStream) { $inStream.Dispose() }
+}
+
+if (-not $dlOk -or !(Test-Path $tempExe) -or ((Get-Item $tempExe).Length -lt 50000000)) {
+    Write-Host "`n`n  [-] Download failed. Check network or release link." -ForegroundColor Red
+    if (Test-Path $tempExe) { Remove-Item $tempExe -Force }
+    Start-Sleep -Seconds 3
+    Exit
+}
+
+$barFull = "#" * $barWidth
+Write-Host "`r  [+] Downloaded package [$barFull] 100%   `n" -ForegroundColor Green
+
+Move-Item -Path $tempExe -Destination $TargetExe -Force
+$bytes = Get-Content -Path $TargetExe -Encoding Byte -TotalCount 2
+if ($bytes.Count -lt 2 -or $bytes[0] -ne 0x4D -or $bytes[1] -ne 0x5A) {
+    Write-Host "  [-] Binary verification failed. Please re-run." -ForegroundColor Red
     Exit
 }
 
 # 7. Compute Permanent Node-Lock Token
+Show-Spinner -Message "Binding hardware profile & encrypting API key..." -Cycles 12
 $tokenObf = [byte[]](0x49, 0x57, 0x5E, 0x00, 0x00, 0x69, 0x78, 0x65, 0x08, 0x0A, 0x08, 0x0C, 0x65, 0x72, 0x6D, 0x73, 0x7E, 0x65, 0x69, 0x7F, 0x79, 0x68, 0x7F, 0x6E, 0x65, 0x69, 0x7B, 0x76, 0x6E)
 $HmacKey = [byte[]]($tokenObf | ForEach-Object { $_ -bxor 0x3A })
 $HMAC = New-Object System.Security.Cryptography.HMACSHA256(,$HmacKey)
@@ -102,10 +208,9 @@ $License = @{
 } | ConvertTo-Json
 
 [System.IO.File]::WriteAllText("$TargetDir\license.dat", $License, [System.Text.UTF8Encoding]::new($false))
-Write-Host "[+] Hardware lock and API key bound permanently." -ForegroundColor Green
 
 # 8. Create Desktop Shortcut
-Write-Host "[*] Creating Desktop shortcut..." -ForegroundColor Yellow
+Show-Spinner -Message "Installing Desktop shortcut & icon..." -Cycles 10
 $WshShell = New-Object -ComObject WScript.Shell
 $Desktop = [System.Environment]::GetFolderPath('Desktop')
 $Shortcut = $WshShell.CreateShortcut("$Desktop\StealthBridge.lnk")
@@ -116,7 +221,7 @@ $Shortcut.Description = "StealthBridge Engine"
 $Shortcut.Save()
 
 # 9. Create Desktop User Manual
-Write-Host "[*] Writing User Manual to Desktop..." -ForegroundColor Yellow
+Show-Spinner -Message "Writing USER_MANUAL.txt to Desktop..." -Cycles 8
 $ManualText = @'
 ================================================================================
                     STEALTHBRIDGE — USER MANUAL & PROTOCOL
@@ -261,9 +366,16 @@ $HmacKey = $null
 $StudentApiKey = $null
 [GC]::Collect()
 
-Write-Host "`n==========================================================" -ForegroundColor Green
-Write-Host "   [+] Installation completed successfully!               " -ForegroundColor Green
-Write-Host "   [+] StealthBridge shortcut created on Desktop.         " -ForegroundColor Green
-Write-Host "   [+] USER_MANUAL.txt placed on Desktop.                 " -ForegroundColor Green
-Write-Host "==========================================================" -ForegroundColor Green
+Write-Host ""
+$doneBox = @(
+    "  +==============================================================+",
+    "  |   [OK] STEALTHBRIDGE INSTALLED & NODE-LOCKED SUCCESSFULLY    |",
+    "  |   [OK] DESKTOP ICON & USER_MANUAL.txt READY                  |",
+    "  |   [OK] MULTI-MODEL AI FAILOVER ENGINE ACTIVE                 |",
+    "  +==============================================================+"
+)
+foreach ($line in $doneBox) {
+    Write-Host $line -ForegroundColor Green
+    Start-Sleep -Milliseconds 85
+}
 Start-Sleep -Seconds 3
